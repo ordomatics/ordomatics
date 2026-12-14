@@ -4,12 +4,39 @@ from odoo import _, api, models
 from odoo.exceptions import UserError
 
 GATEWAY = "https://odoo.ordomatics.com/ai/anthropic"
+# Providers a company may give its own key: embeddings only, nothing that answers.
+OWN_KEY_SERVICES = ("nomic",)
+LOCKED_FIELDS = {"api_key", "api_base", "service"}
 
 
 class LLMProvider(models.Model):
     """Claude through the Ordomatics gateway: Anthropic's own protocol, our address, the space's token."""
 
     _inherit = "llm.provider"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not self.env.su:
+            for vals in vals_list:
+                if vals.get("service") == "ordomatics" or (
+                        vals.get("service") not in OWN_KEY_SERVICES and LOCKED_FIELDS & {
+                            key for key in ("api_key", "api_base") if vals.get(key)}):
+                    raise UserError(_("The AI that answers here is Ordomatics AI, set up by Ordomatics."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not self.env.su:
+            locked = set(vals) & (LOCKED_FIELDS | {"active"})
+            for provider in self:
+                own_key = provider.service in OWN_KEY_SERVICES and vals.get("service", provider.service) in OWN_KEY_SERVICES
+                if (provider.service == "ordomatics" and locked) or (not own_key and locked - {"active"}):
+                    raise UserError(_("The AI that answers here is Ordomatics AI, set up by Ordomatics."))
+        return super().write(vals)
+
+    def unlink(self):
+        if not self.env.su and self.filtered(lambda provider: provider.service == "ordomatics"):
+            raise UserError(_("The AI that answers here is Ordomatics AI, set up by Ordomatics."))
+        return super().unlink()
 
     @api.model
     def _get_available_services(self):
