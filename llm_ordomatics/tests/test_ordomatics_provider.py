@@ -25,7 +25,7 @@ class TestOrdomaticsProvider(TransactionCase):
             {"name": "claude-sonnet-5-5", "provider_id": provider.id, "model_use": "chat"})
         sent = {}
         with patch.object(type(provider), "_anthropic_process_response",
-                          lambda self, params: sent.update(params) or {"content": "ok"}):
+                          lambda self, params, *args, **kwargs: sent.update(params) or {"content": "ok"}):
             answer = model.chat(self.env["mail.message"])
         self.assertEqual(answer, {"content": "ok"})
         self.assertEqual(sent["model"], "claude-sonnet-5-5")
@@ -74,3 +74,38 @@ class TestOrdomaticsProviderLock(TransactionCase):
     def test_ordomatics_itself_still_sets_the_token(self):
         self.ours.write({"api_key": "ordo_ai_rotated"})
         self.assertEqual(self.ours.api_key, "ordo_ai_rotated")
+
+
+@tagged("post_install", "-at_install")
+class TestOrdomaticsEmbeddings(TransactionCase):
+    GATEWAY = "https://odoo.ordomatics.com/ai/nomic"
+
+    def setUp(self):
+        super().setUp()
+        Provider = self.env["llm.provider"]
+        self.nomic = Provider.search([("service", "=", "nomic")], limit=1) or Provider.create(
+            {"name": "Nomic", "service": "nomic"})
+        self.nomic.write({"api_key": False, "api_base": False})
+
+    def _setup(self, token="ordo_ai_x"):
+        return self.env["llm.provider"]._ordomatics_setup_embeddings(token, self.GATEWAY)
+
+    def test_the_space_token_and_the_gateway_are_set_and_rotated(self):
+        for token in ("ordo_ai_x", "ordo_ai_y"):
+            self.assertTrue(self._setup(token))
+            self.assertEqual((self.nomic.api_key, self.nomic.api_base), (token, self.GATEWAY))
+
+    def test_a_companys_own_key_is_kept(self):
+        self.nomic.api_key = "nk-own"
+        self.assertFalse(self._setup())
+        self.assertEqual((self.nomic.api_key, self.nomic.api_base), ("nk-own", False))
+
+    def test_a_companys_own_key_goes_to_nomic_not_to_the_gateway(self):
+        self._setup()
+        self.nomic.with_user(self.env.ref("base.user_admin")).write({"api_key": "nk-own"})
+        self.assertEqual((self.nomic.api_key, self.nomic.api_base), ("nk-own", False))
+
+    def test_the_token_is_not_given_to_a_module_that_would_send_it_to_nomic(self):
+        with patch("odoo.addons.llm_ordomatics.models.ordomatics_provider.hasattr", create=True, new=lambda record, name: name != "_nomic_embedding_url"):
+            self.assertFalse(self._setup())
+        self.assertFalse(self.nomic.api_key)

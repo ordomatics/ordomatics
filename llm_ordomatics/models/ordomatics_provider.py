@@ -4,6 +4,7 @@ from odoo import _, api, models
 from odoo.exceptions import UserError
 
 GATEWAY = "https://odoo.ordomatics.com/ai/anthropic"
+TOKEN_PREFIX = "ordo_ai_"
 # Providers a company may give its own key: embeddings only, nothing that answers.
 OWN_KEY_SERVICES = ("nomic",)
 LOCKED_FIELDS = {"api_key", "api_base", "service"}
@@ -31,12 +32,30 @@ class LLMProvider(models.Model):
                 own_key = provider.service in OWN_KEY_SERVICES and vals.get("service", provider.service) in OWN_KEY_SERVICES
                 if (provider.service == "ordomatics" and locked) or (not own_key and locked - {"active"}):
                     raise UserError(_("The AI that answers here is Ordomatics AI, set up by Ordomatics."))
+            if vals.get("api_key") and "api_base" not in vals:
+                # A company's own Nomic key goes to Nomic, not to the gateway our token used.
+                ours = self.filtered(lambda p: p.service == "nomic" and (p.api_key or "").startswith(TOKEN_PREFIX))
+                if ours:
+                    super(LLMProvider, ours).write(dict(vals, api_base=False))
+                    self -= ours
         return super().write(vals)
 
     def unlink(self):
         if not self.env.su and self.filtered(lambda provider: provider.service == "ordomatics"):
             raise UserError(_("The AI that answers here is Ordomatics AI, set up by Ordomatics."))
         return super().unlink()
+
+    @api.model
+    def _ordomatics_setup_embeddings(self, token, api_base):
+        """Document search through the gateway too, unless the company entered its own Nomic key."""
+        provider = self.sudo().search([("service", "=", "nomic")], limit=1)
+        # An llm_nomic without an address of its own would send our token to Nomic.
+        if not provider or not hasattr(provider, "_nomic_embedding_url"):
+            return False
+        if provider.api_key and not provider.api_key.startswith(TOKEN_PREFIX):
+            return False
+        provider.write({"api_key": token, "api_base": api_base, "active": True})
+        return True
 
     @api.model
     def _get_available_services(self):
