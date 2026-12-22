@@ -1,6 +1,6 @@
 {
     "name": "MSSQL MCP",
-    "version": "18.0.1.0.0",
+    "version": "19.0.1.0.0",
     "category": "Technical",
     "summary": "Generic SQL Server (MSSQL) integration via MCP at /mcp/mssql",
     "license": "LGPL-3",
