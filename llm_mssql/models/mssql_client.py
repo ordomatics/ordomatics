@@ -40,7 +40,7 @@ class MssqlClient:
                 "Install it with: pip install pyodbc"
             ) from e
 
-        param = env["ir.config_parameter"].sudo().get_param
+        param = env["ir.config_parameter"].sudo().get_str
         host = param("mssql.host", "")
         port = param("mssql.port", "1433")
         database = param("mssql.database", "")
