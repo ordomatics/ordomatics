@@ -54,6 +54,7 @@ class MssqlMCPController(MCPController):
         "/mcp/mssql",
         type="http",
         auth="bearer",
+        bearer_scope="rpc",
         methods=["DELETE"],
         csrf=False,
     )
