@@ -38,6 +38,13 @@ class TestSetup(TransactionCase):
 
     def test_a_space_not_connected_is_told_so(self):
         self.env["ir.config_parameter"].sudo().set_param("ordomatics.token", False)
-        self.assertFalse(self.env["res.config.settings"].create({}).ordomatics_connected)
+        self.assertFalse(self._opened())
         with self.assertRaisesRegex(UserError, "not connected"):
             self.settings.action_ordomatics_setup()
+
+    def _opened(self):
+        """What the Settings page shows when it opens."""
+        return self.env["res.config.settings"].onchange({}, [], {"ordomatics_connected": {}})["value"].get("ordomatics_connected")
+
+    def test_a_connected_space_is_offered_the_button(self):
+        self.assertTrue(self._opened())

@@ -9,15 +9,16 @@ URL_PARAM, TOKEN_PARAM = "ordomatics.url", "ordomatics.token"
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
-    ordomatics_connected = fields.Boolean(compute="_compute_ordomatics_connected")
+    # Loaded with the other settings: a compute is skipped when the page opens.
+    ordomatics_connected = fields.Boolean(readonly=True)
 
     def _ordomatics_settings(self):
         params = self.env["ir.config_parameter"].sudo()
         url, token = params.get_param(URL_PARAM), params.get_param(TOKEN_PARAM)
         return (url.rstrip("/"), token) if url and token else None
 
-    def _compute_ordomatics_connected(self):
-        self.ordomatics_connected = bool(self._ordomatics_settings())
+    def get_values(self):
+        return dict(super().get_values(), ordomatics_connected=bool(self._ordomatics_settings()))
 
     def action_ordomatics_setup(self):
         """The platform sets the space up again: the services added since come with it."""
