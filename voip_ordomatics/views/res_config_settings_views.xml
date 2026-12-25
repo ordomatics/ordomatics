@@ -1,30 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- On the Ordomatics page in Settings, with the rest of what concerns the platform. -->
     <record id="res_config_settings_view_form" model="ir.ui.view">
         <field name="name">res.config.settings.view.form.inherit.voip.ordomatics</field>
         <field name="model">res.config.settings</field>
-        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="inherit_id" ref="ordomatics.res_config_settings_view_form"/>
         <field name="arch" type="xml">
-            <setting id="sms" position="after">
+            <block name="ordomatics_setup" position="after">
                 <field name="ordomatics_voice" invisible="1"/>
-                <setting id="ordomatics_voice" string="Calls" invisible="not ordomatics_voice"
-                         help="Every user gets a phone extension; calls go out through Ordomatics, paid from your telephony credits.">
-                    <button name="action_ordomatics_voice_sync" type="object" string="Update the users' extensions"
-                            class="btn-link" icon="fa-refresh"/>
-                    <div class="mt-2 text-muted">The number your calls show:</div>
-                    <field name="ordomatics_voice_numbers" class="text-muted"/>
-                    <div class="d-flex flex-wrap gap-2 mt-1">
-                        <field name="ordomatics_voice_number" placeholder="+221 77 123 45 67"/>
-                        <button name="action_ordomatics_voice_send_code" type="object" string="Send a code"
-                                class="btn-link" icon="fa-paper-plane"/>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <field name="ordomatics_voice_code" placeholder="123456"/>
-                        <button name="action_ordomatics_voice_verify" type="object" string="Verify"
-                                class="btn-link" icon="fa-check"/>
-                    </div>
-                </setting>
-            </setting>
+                <block title="Calls" name="ordomatics_voice">
+                    <setting id="ordomatics_voice_extensions" string="Extensions" invisible="not ordomatics_voice"
+                             help="Every user gets a phone extension; calls go out through Ordomatics, paid from your telephony credits.">
+                        <button name="action_ordomatics_voice_sync" type="object" string="Update the users' extensions"
+                                class="btn-link" icon="fa-refresh"/>
+                    </setting>
+                    <setting id="ordomatics_voice" string="The number your calls show" invisible="not ordomatics_voice"
+                             help="Your own number, once you prove it is yours with the code sent to it by SMS.">
+                        <field name="ordomatics_voice_numbers" class="text-muted"/>
+                        <div class="d-flex flex-wrap gap-2 mt-1">
+                            <field name="ordomatics_voice_number" placeholder="+221 77 123 45 67"/>
+                            <button name="action_ordomatics_voice_send_code" type="object" string="Send a code"
+                                    class="btn-link" icon="fa-paper-plane"/>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <field name="ordomatics_voice_code" placeholder="123456"/>
+                            <button name="action_ordomatics_voice_verify" type="object" string="Verify"
+                                    class="btn-link" icon="fa-check"/>
+                        </div>
+                    </setting>
+                    <setting id="ordomatics_voice_off" string="Calls" invisible="ordomatics_voice">
+                        <div class="text-muted">Calls are not set up in this space yet: Set up Ordomatics above brings them.</div>
+                    </setting>
+                </block>
+            </block>
         </field>
     </record>
 </odoo>

@@ -58,7 +58,9 @@ class TestSmsRelay(TransactionCase):
     def test_settings_show_the_sender_and_ask_for_another(self):
         status = {"request": {"name": "ACME", "state": "pending", "note": ""}, "approved": None}
         with patch(REQUEST, return_value=_answer(body=status)):
+            opened = self.env["res.config.settings"].onchange({}, [], {"sms_ordomatics": {}})["value"]
             settings = self.env["res.config.settings"].create({})
+        self.assertTrue(opened["sms_ordomatics"], "the page shows the sender name when it opens")
         self.assertEqual(settings.ordomatics_sms_sender, "ACME")
         self.assertIn("waiting for approval", settings.ordomatics_sms_status)
 
