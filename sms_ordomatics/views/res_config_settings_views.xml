@@ -14,7 +14,7 @@
                     <div class="text-muted">Sent by Ordomatics under your own name, paid from your SMS credits.</div>
                     <div class="d-flex gap-2 mt-2">
                         <field name="ordomatics_sms_sender" placeholder="ACME"/>
-                        <button name="action_ordomatics_sms_ask" type="object" string="Ask for this name"
+                        <button name="action_ordomatics_sms_ask" type="object" noSaveDialog="true" string="Ask for this name"
                                 class="btn-link" icon="fa-paper-plane"/>
                     </div>
                     <field name="ordomatics_sms_status" class="text-muted"/>

@@ -11,7 +11,7 @@
                 <block title="Calls" name="ordomatics_voice">
                     <setting id="ordomatics_voice_extensions" string="Extensions" invisible="not ordomatics_voice"
                              help="Every user gets a phone extension; calls go out through Ordomatics, paid from your telephony credits.">
-                        <button name="action_ordomatics_voice_sync" type="object" string="Update the users' extensions"
+                        <button name="action_ordomatics_voice_sync" type="object" noSaveDialog="true" string="Update the users' extensions"
                                 class="btn-link" icon="fa-refresh"/>
                     </setting>
                     <setting id="ordomatics_voice" string="The number your calls show" invisible="not ordomatics_voice"
@@ -19,12 +19,12 @@
                         <field name="ordomatics_voice_numbers" class="text-muted"/>
                         <div class="d-flex flex-wrap gap-2 mt-1">
                             <field name="ordomatics_voice_number" placeholder="+221 77 123 45 67"/>
-                            <button name="action_ordomatics_voice_send_code" type="object" string="Send a code"
+                            <button name="action_ordomatics_voice_send_code" type="object" noSaveDialog="true" string="Send a code"
                                     class="btn-link" icon="fa-paper-plane"/>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
                             <field name="ordomatics_voice_code" placeholder="123456"/>
-                            <button name="action_ordomatics_voice_verify" type="object" string="Verify"
+                            <button name="action_ordomatics_voice_verify" type="object" noSaveDialog="true" string="Verify"
                                     class="btn-link" icon="fa-check"/>
                         </div>
                     </setting>
