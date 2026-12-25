@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.inherit.ordomatics</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <setting id="sms" position="before">
+                <field name="ordomatics_connected" invisible="1"/>
+                <setting id="ordomatics_setup" string="Ordomatics" invisible="not ordomatics_connected"
+                         help="Your AI, email, SMS and calls go through Ordomatics. When it offers something new, set your space up again to get it.">
+                    <button name="action_ordomatics_setup" type="object" string="Set up Ordomatics"
+                            class="btn-link" icon="fa-cogs" groups="base.group_system"
+                            confirm="Ordomatics installs or updates its services in this space. It takes a few minutes. Continue?"/>
+                </setting>
+            </setting>
+        </field>
+    </record>
+</odoo>
