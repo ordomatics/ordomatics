@@ -75,6 +75,9 @@ class TestVoice(TransactionCase):
         with patch(REQUEST, return_value=_answer(body={"numbers": []})) as call:
             settings.action_ordomatics_voice_verify()
         self.assertEqual(call.call_args.kwargs["json"], {"number": "+221779998877", "code": "123456"})
+        with patch(REQUEST, return_value=_answer(body={"numbers": []})) as call:
+            settings.action_ordomatics_voice_call_code()
+        self.assertEqual(call.call_args.kwargs["json"], {"number": "+221779998877", "method": "call"})
         with patch(REQUEST, return_value=_answer(429, {"error": "Too many codes today; try again tomorrow."})), \
                 self.assertRaisesRegex(UserError, "Too many codes"):
             settings.action_ordomatics_voice_send_code()
