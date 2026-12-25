@@ -12,7 +12,7 @@
                     <block title="Your space" name="ordomatics_setup">
                         <setting id="ordomatics_setup" string="Set up Ordomatics"
                                  help="Your AI, email, SMS and calls go through Ordomatics. When it offers something new, set your space up again to get it.">
-                            <button name="action_ordomatics_setup" type="object" string="Set up Ordomatics"
+                            <button name="action_ordomatics_setup" type="object" noSaveDialog="true" string="Set up Ordomatics"
                                     class="btn-primary" icon="fa-cogs" invisible="not ordomatics_connected"
                                     confirm="Ordomatics installs or updates its services in this space. It takes a few minutes. Continue?"/>
                             <div class="text-muted" invisible="ordomatics_connected">
