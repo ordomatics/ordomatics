@@ -1,0 +1,104 @@
+import logging
+
+import requests
+
+from odoo import api, models
+
+_logger = logging.getLogger(__name__)
+
+URL_PARAM = "voip_ordomatics.url"
+TOKEN_PARAM = "voip_ordomatics.token"
+PROVIDER = "Ordomatics"
+
+
+def settings(env):
+    """The platform's address and this database's token, when the platform set them up."""
+    params = env["ir.config_parameter"].sudo()
+    url, token = params.get_param(URL_PARAM), params.get_param(TOKEN_PARAM)
+    return (url.rstrip("/"), token) if url and token else None
+
+
+def platform(env, method, path, payload=None, timeout=15):
+    url, token = settings(env)
+    return requests.request(method, "%s%s" % (url, path), json=payload, timeout=timeout,
+                            headers={"Authorization": "Bearer %s" % token})
+
+
+class OrdomaticsVoice(models.AbstractModel):
+    """Keeps every user's phone extension on the platform, and writes it where this
+    database's softphone reads it. No telephony credentials sit here but the users' own."""
+
+    _name = "ordomatics.voice"
+    _description = "Calls through Ordomatics"
+
+    @api.model
+    def _sync(self):
+        if not settings(self.env):
+            return False
+        users = self.env["res.users"].sudo().search([("share", "=", False)])
+        try:
+            response = platform(self.env, "POST", "/voice/extensions",
+                                {"users": [{"ref": user.id, "name": user.name} for user in users]})
+            response.raise_for_status()
+            answer = response.json()
+        except (requests.RequestException, ValueError) as error:
+            _logger.warning("ordomatics voice: extensions not synced: %s", error)
+            return False
+        by_user = {int(e["ref"]): e for e in answer.get("extensions", []) if str(e.get("ref", "")).isdigit()}
+        if "sip.provider" in self.env:
+            self._write_sip_voip(answer, by_user)
+        if "voip.provider" in self.env:
+            self._write_odoo_voip(answer, by_user)
+        return True
+
+    @api.model
+    def _write_sip_voip(self, answer, by_user):
+        Provider = self.env["sip.provider"].sudo()
+        provider = Provider.search([("name", "=", PROVIDER), ("company_id", "=", self.env.company.id)], limit=1) \
+            or Provider.create({"name": PROVIDER, "company_id": self.env.company.id, "ws_server": answer["ws_server"]})
+        provider.write({"ws_server": answer["ws_server"], "sip_domain": answer["sip_domain"], "mode": "prod"})
+        Account = self.env["sip.account"].sudo().with_context(active_test=False)
+        accounts = Account.search([("provider_id", "=", provider.id)])
+        for user_id, extension in by_user.items():
+            values = {"extension": extension["username"], "secret": extension["secret"], "active": True}
+            account = accounts.filtered(lambda a: a.user_id.id == user_id)[:1]
+            if account:
+                account.write(values)
+            else:
+                accounts |= Account.create(dict(values, user_id=user_id, provider_id=provider.id))
+        accounts.filtered(lambda a: a.user_id.id not in by_user).write({"active": False})
+
+    @api.model
+    def _write_odoo_voip(self, answer, by_user):
+        Provider = self.env["voip.provider"].sudo()
+        provider = Provider.search([("name", "=", PROVIDER)], limit=1) or Provider.create({"name": PROVIDER})
+        provider.write({"ws_server": answer["ws_server"], "pbx_ip": answer["sip_domain"], "mode": "prod"})
+        Settings = self.env["res.users.settings"].sudo()
+        for user in self.env["res.users"].sudo().browse(list(by_user)):
+            extension = by_user[user.id]
+            Settings._find_or_create_for_user(user).write({
+                "voip_provider_id": provider.id, "voip_username": extension["username"],
+                "voip_secret": extension["secret"]})
+        # A user gone from the list loses the login, as sip_voip's accounts are archived.
+        Settings.search([("voip_provider_id", "=", provider.id), ("user_id", "not in", list(by_user))]).write(
+            {"voip_provider_id": False, "voip_username": False, "voip_secret": False})
+
+
+class ResUsers(models.Model):
+    _inherit = "res.users"
+
+    def _ordomatics_voice_resync(self):
+        if settings(self.env):
+            self.env.ref("voip_ordomatics.ir_cron_voice_sync")._trigger()
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        users = super().create(vals_list)
+        users._ordomatics_voice_resync()
+        return users
+
+    def write(self, vals):
+        result = super().write(vals)
+        if {"active", "name", "share", "group_ids", "groups_id"} & set(vals):
+            self._ordomatics_voice_resync()
+        return result

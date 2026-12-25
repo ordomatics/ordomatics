@@ -1,0 +1,100 @@
+from unittest.mock import MagicMock, patch
+
+import requests
+
+from odoo.exceptions import AccessError, UserError
+from odoo.tests.common import TransactionCase, tagged
+
+REQUEST = "odoo.addons.voip_ordomatics.models.voice.requests.request"
+
+
+def _answer(status=200, body=None):
+    response = MagicMock(ok=status < 400, status_code=status)
+    response.json.return_value = body
+    if status >= 400:
+        response.raise_for_status.side_effect = requests.HTTPError(response=response)
+    return response
+
+
+@tagged("post_install", "-at_install")
+class TestVoice(TransactionCase):
+    def setUp(self):
+        super().setUp()
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_param("voip_ordomatics.url", "https://platform.test")
+        params.set_param("voip_ordomatics.token", "ordo_ai_space")
+        self.users = self.env["res.users"].search([("share", "=", False)])
+
+    def _platform(self):
+        return {"ws_server": "wss://asterisk.ordomatics.com/ws", "sip_domain": "ordomatics.internal",
+                "extensions": [{"ref": user.id, "number": 101 + i, "username": "sp9_%d" % (101 + i),
+                                "secret": "s%d" % i} for i, user in enumerate(self.users)]}
+
+    def test_every_internal_user_is_sent_with_the_space_token(self):
+        with patch(REQUEST, return_value=_answer(body=self._platform())) as call:
+            self.assertTrue(self.env["ordomatics.voice"]._sync())
+        method, url = call.call_args.args
+        self.assertEqual((method, url), ("POST", "https://platform.test/voice/extensions"))
+        self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer ordo_ai_space")
+        sent = {u["ref"] for u in call.call_args.kwargs["json"]["users"]}
+        self.assertEqual(sent, set(self.users.ids))
+        portal = self.env["res.users"].search([("share", "=", True)], limit=1)
+        self.assertNotIn(portal.id, sent)
+
+    def test_without_the_platform_nothing_happens(self):
+        self.env["ir.config_parameter"].sudo().set_param("voip_ordomatics.token", False)
+        with patch(REQUEST) as call:
+            self.assertFalse(self.env["ordomatics.voice"]._sync())
+        call.assert_not_called()
+
+    def test_an_unreachable_platform_changes_nothing(self):
+        with patch(REQUEST, return_value=_answer(502)):
+            self.assertFalse(self.env["ordomatics.voice"]._sync())
+
+    def test_sip_voip_gets_the_provider_and_each_users_account(self):
+        if "sip.provider" not in self.env:
+            self.skipTest("sip_voip is not installed")
+        with patch(REQUEST, return_value=_answer(body=self._platform())):
+            self.env["ordomatics.voice"]._sync()
+        provider = self.env["sip.provider"].search([("name", "=", "Ordomatics")])
+        self.assertEqual((provider.ws_server, provider.sip_domain, provider.mode),
+                         ("wss://asterisk.ordomatics.com/ws", "ordomatics.internal", "prod"))
+        account = self.env["sip.account"].search([("provider_id", "=", provider.id), ("user_id", "=", self.users[0].id)])
+        self.assertEqual(account.extension, "sp9_101")
+
+    def test_a_space_registers_its_number_from_settings(self):
+        with patch(REQUEST, return_value=_answer(body={"numbers": [{"number": "+221779998877", "state": "pending"}]})):
+            settings = self.env["res.config.settings"].create({})
+        self.assertIn("+221779998877 (code sent)", settings.ordomatics_voice_numbers)
+        settings.write({"ordomatics_voice_number": "+221779998877", "ordomatics_voice_code": "123456"})
+        with patch(REQUEST, return_value=_answer(body={"numbers": []})) as call:
+            settings.action_ordomatics_voice_verify()
+        self.assertEqual(call.call_args.kwargs["json"], {"number": "+221779998877", "code": "123456"})
+        with patch(REQUEST, return_value=_answer(429, {"error": "Too many codes today; try again tomorrow."})), \
+                self.assertRaisesRegex(UserError, "Too many codes"):
+            settings.action_ordomatics_voice_send_code()
+
+    def test_only_an_administrator_manages_calls(self):
+        clerk = self.env["res.users"].create({"name": "Clerk", "login": "clerk",
+                                              "groups_id": [(6, 0, [self.env.ref("base.group_user").id])]})
+        settings = self.env["res.config.settings"].create({})
+        with patch(REQUEST) as call:
+            values = self.env["res.config.settings"].with_user(clerk).get_values()
+            with self.assertRaises(AccessError):
+                settings.with_user(clerk).action_ordomatics_voice_sync()
+            with self.assertRaises(AccessError):
+                settings.with_user(clerk).action_ordomatics_voice_send_code()
+        call.assert_not_called()
+        self.assertFalse(values.get("ordomatics_voice_numbers"))
+
+    def test_a_user_gone_loses_its_sip_voip_account(self):
+        if "sip.provider" not in self.env:
+            self.skipTest("sip_voip is not installed")
+        with patch(REQUEST, return_value=_answer(body=self._platform())):
+            self.env["ordomatics.voice"]._sync()
+        answer = self._platform()
+        answer["extensions"] = answer["extensions"][1:]
+        with patch(REQUEST, return_value=_answer(body=answer)):
+            self.env["ordomatics.voice"]._sync()
+        account = self.env["sip.account"].with_context(active_test=False).search([("user_id", "=", self.users[0].id)])
+        self.assertFalse(account.active)
