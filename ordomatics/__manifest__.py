@@ -16,7 +16,7 @@ platform), the platform's own meta-module, once called ``ordomatics``.
     """,
     "author": "Ordomatics",
     "license": "LGPL-3",
-    "depends": ["base_setup"],
+    "depends": ["base"],
     "data": ["views/res_config_settings_views.xml"],
     "installable": True,
     "auto_install": False,

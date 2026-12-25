@@ -1,19 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Its own page in Settings: what concerns the platform gathers here. -->
     <record id="res_config_settings_view_form" model="ir.ui.view">
-        <field name="name">res.config.settings.view.form.inherit.ordomatics</field>
+        <field name="name">res.config.settings.ordomatics</field>
         <field name="model">res.config.settings</field>
-        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
         <field name="arch" type="xml">
-            <setting id="sms" position="before">
-                <field name="ordomatics_connected" invisible="1"/>
-                <setting id="ordomatics_setup" string="Ordomatics" invisible="not ordomatics_connected"
-                         help="Your AI, email, SMS and calls go through Ordomatics. When it offers something new, set your space up again to get it.">
-                    <button name="action_ordomatics_setup" type="object" string="Set up Ordomatics"
-                            class="btn-link" icon="fa-cogs" groups="base.group_system"
-                            confirm="Ordomatics installs or updates its services in this space. It takes a few minutes. Continue?"/>
-                </setting>
-            </setting>
+            <xpath expr="//form" position="inside">
+                <app data-string="Ordomatics" string="Ordomatics" name="ordomatics" groups="base.group_system">
+                    <field name="ordomatics_connected" invisible="1"/>
+                    <block title="Your space" name="ordomatics_setup">
+                        <setting id="ordomatics_setup" string="Set up Ordomatics"
+                                 help="Your AI, email, SMS and calls go through Ordomatics. When it offers something new, set your space up again to get it.">
+                            <button name="action_ordomatics_setup" type="object" string="Set up Ordomatics"
+                                    class="btn-primary" icon="fa-cogs" invisible="not ordomatics_connected"
+                                    confirm="Ordomatics installs or updates its services in this space. It takes a few minutes. Continue?"/>
+                            <div class="text-muted" invisible="ordomatics_connected">
+                                This space is not connected to Ordomatics yet; contact us.
+                            </div>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
         </field>
     </record>
 </odoo>
