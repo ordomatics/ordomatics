@@ -14,7 +14,7 @@ class ResConfigSettings(models.TransientModel):
     # Loaded with the other settings: a compute is skipped when the page opens.
     ordomatics_voice = fields.Boolean(readonly=True)
     ordomatics_voice_number = fields.Char(
-        string="Your phone number", help="With its country code. A code is sent to it by SMS to prove it is yours.")
+        string="Your phone number", help="With its country code. A code is sent to it, by SMS or in a call, to prove it is yours.")
     ordomatics_voice_code = fields.Char(string="Code received")
     ordomatics_voice_numbers = fields.Char(string="Registered numbers", readonly=True)
 
@@ -59,6 +59,11 @@ class ResConfigSettings(models.TransientModel):
     def action_ordomatics_voice_send_code(self):
         self.ensure_one()
         return self._ordomatics_voice_post({"number": self.ordomatics_voice_number or ""})
+
+    def action_ordomatics_voice_call_code(self):
+        """The code read out in a call: some operators drop SMS from foreign senders."""
+        self.ensure_one()
+        return self._ordomatics_voice_post({"number": self.ordomatics_voice_number or "", "method": "call"})
 
     def action_ordomatics_voice_verify(self):
         self.ensure_one()
