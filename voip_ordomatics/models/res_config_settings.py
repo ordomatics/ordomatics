@@ -1,24 +1,22 @@
 import requests
 
-from odoo import _, api, fields, models
+from odoo import _, _lt, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from .voice import platform, settings
 
-STATES = {"pending": _("code sent"), "verified": _("verified")}
+STATES = {"pending": _lt("code sent"), "verified": _lt("verified")}
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
-    ordomatics_voice = fields.Boolean(compute="_compute_ordomatics_voice")
+    # Loaded with the other settings: a compute is skipped when the page opens.
+    ordomatics_voice = fields.Boolean(readonly=True)
     ordomatics_voice_number = fields.Char(
         string="Your phone number", help="With its country code. A code is sent to it by SMS to prove it is yours.")
     ordomatics_voice_code = fields.Char(string="Code received")
     ordomatics_voice_numbers = fields.Char(string="Registered numbers", readonly=True)
-
-    def _compute_ordomatics_voice(self):
-        self.ordomatics_voice = bool(settings(self.env))
 
     def _ordomatics_voice_admin(self):
         if not self.env.user.has_group("base.group_system"):
@@ -27,13 +25,18 @@ class ResConfigSettings(models.TransientModel):
     @api.model
     def get_values(self):
         values = super().get_values()
-        if settings(self.env) and self.env.user.has_group("base.group_system"):
+        values["ordomatics_voice"] = bool(settings(self.env))
+        if values["ordomatics_voice"] and self.env.user.has_group("base.group_system"):
             try:
                 response = platform(self.env, "GET", "/voice/callerid", timeout=5)
                 response.raise_for_status()
                 numbers = response.json().get("numbers", [])
+                # The number waiting for its code stays filled in, for Verify.
+                pending = [n["number"] for n in numbers if n["state"] == "pending"]
+                if pending:
+                    values["ordomatics_voice_number"] = pending[0]
                 values["ordomatics_voice_numbers"] = ", ".join(
-                    "%s (%s)" % (n["number"], STATES.get(n["state"], n["state"])) for n in numbers) \
+                    "%s (%s)" % (n["number"], str(STATES.get(n["state"], n["state"]))) for n in numbers) \
                     or _("None yet: calls show Ordomatics' number.")
             except (requests.RequestException, ValueError):
                 values["ordomatics_voice_numbers"] = _("Ordomatics could not be reached; try again later.")

@@ -1,23 +1,21 @@
 import requests
 
-from odoo import _, api, fields, models
+from odoo import _, _lt, api, fields, models
 from odoo.exceptions import UserError
 
 from ..tools.sms_api import relay_call, relay_settings
 
-STATES = {"pending": _("waiting for approval"), "approved": _("approved"), "refused": _("refused")}
+STATES = {"pending": _lt("waiting for approval"), "approved": _lt("approved"), "refused": _lt("refused")}
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
-    sms_ordomatics = fields.Boolean(compute="_compute_sms_ordomatics")
+    # Loaded with the other settings: a compute is skipped when the page opens.
+    sms_ordomatics = fields.Boolean(readonly=True)
     ordomatics_sms_sender = fields.Char(
         string="SMS sender name", help="What your SMS show as their sender: 1 to 11 letters, digits or spaces.")
     ordomatics_sms_status = fields.Char(string="Sender name status", readonly=True)
-
-    def _compute_sms_ordomatics(self):
-        self.sms_ordomatics = bool(relay_settings(self.env))
 
     @api.model
     def _ordomatics_sms_status(self):
@@ -31,7 +29,7 @@ class ResConfigSettings(models.TransientModel):
         asked, approved = status.get("request") or {}, status.get("approved")
         if not asked:
             return "", _("No sender name yet: choose one and ask for it.")
-        line = _("%(name)s: %(state)s", name=asked["name"], state=STATES.get(asked["state"], asked["state"]))
+        line = _("%(name)s: %(state)s", name=asked["name"], state=str(STATES.get(asked["state"], asked["state"])))
         if asked.get("note"):
             line += " — %s" % asked["note"]
         if approved and approved != asked["name"]:
@@ -41,7 +39,8 @@ class ResConfigSettings(models.TransientModel):
     @api.model
     def get_values(self):
         values = super().get_values()
-        if relay_settings(self.env):
+        values["sms_ordomatics"] = bool(relay_settings(self.env))
+        if values["sms_ordomatics"]:
             values["ordomatics_sms_sender"], values["ordomatics_sms_status"] = self._ordomatics_sms_status()
         return values
 

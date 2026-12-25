@@ -64,7 +64,12 @@ class TestVoice(TransactionCase):
 
     def test_a_space_registers_its_number_from_settings(self):
         with patch(REQUEST, return_value=_answer(body={"numbers": [{"number": "+221779998877", "state": "pending"}]})):
+            opened = self.env["res.config.settings"].onchange({}, [], {
+                "ordomatics_voice": {}, "ordomatics_voice_numbers": {}, "ordomatics_voice_number": {}})["value"]
             settings = self.env["res.config.settings"].create({})
+        # What the page shows when it opens: the calls, and the number waiting for its code.
+        self.assertTrue(opened["ordomatics_voice"])
+        self.assertEqual(opened["ordomatics_voice_number"], "+221779998877")
         self.assertIn("+221779998877 (code sent)", settings.ordomatics_voice_numbers)
         settings.write({"ordomatics_voice_number": "+221779998877", "ordomatics_voice_code": "123456"})
         with patch(REQUEST, return_value=_answer(body={"numbers": []})) as call:
