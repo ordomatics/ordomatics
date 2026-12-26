@@ -43,6 +43,25 @@ class TestSmsRelay(TransactionCase):
         self.assertEqual(call.call_args.kwargs["json"]["messages"][0]["numbers"][0]["uuid"], sms.uuid)
         self.assertEqual(sms.state, "pending")
 
+    def test_odoos_own_send_goes_to_the_platform_not_iap(self):
+        # What the SMS button runs: send() chooses the API itself, before _send().
+        sms = self.env["sms.sms"].create({"number": "+221771234567", "body": "Bonjour"})
+        with patch(REQUEST, return_value=_answer(body=[{"uuid": sms.uuid, "state": "success", "credit": 1}])) as call, \
+                patch("odoo.addons.sms.tools.sms_api.SmsApi._send_sms_batch") as iap:
+            sms.send(unlink_sent=False)
+        iap.assert_not_called()
+        self.assertEqual(call.call_args.args, ("POST", "https://platform.test/sms/relay"))
+        self.assertEqual(sms.state, "pending")
+
+    def test_without_the_platform_odoo_keeps_its_own_route(self):
+        self.env["ir.config_parameter"].sudo().set_param("sms_ordomatics.token", False)
+        sms = self.env["sms.sms"].create({"number": "+221771234567", "body": "Bonjour"})
+        with patch(REQUEST) as call, patch("odoo.addons.sms.tools.sms_api.SmsApi._send_sms_batch",
+                                           return_value=[{"uuid": sms.uuid, "state": "success"}]) as iap:
+            sms.send(unlink_sent=False)
+        call.assert_not_called()
+        iap.assert_called_once()
+
     def test_a_refusal_shows_as_odoo_failure(self):
         sms = self.env["sms.sms"].create({"number": "+221771234567", "body": "Bonjour"})
         with patch(REQUEST, return_value=_answer(body=[{"uuid": sms.uuid, "state": "insufficient_credit"}])):
