@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Odoo's SMS setting points to the Ordomatics page, where the sender name is asked for. -->
     <record id="res_config_settings_view_form" model="ir.ui.view">
         <field name="name">res.config.settings.view.form.inherit.ordomatics.sms</field>
         <field name="model">res.config.settings</field>
@@ -10,16 +11,34 @@
             </widget>
             <setting id="sms" position="inside">
                 <field name="sms_ordomatics" invisible="1"/>
-                <div invisible="not sms_ordomatics" class="mt-2">
-                    <div class="text-muted">Sent by Ordomatics under your own name, paid from your SMS credits.</div>
-                    <div class="d-flex gap-2 mt-2">
-                        <field name="ordomatics_sms_sender" placeholder="ACME"/>
-                        <button name="action_ordomatics_sms_ask" type="object" noSaveDialog="true" string="Ask for this name"
-                                class="btn-link" icon="fa-paper-plane"/>
-                    </div>
-                    <field name="ordomatics_sms_status" class="text-muted"/>
+                <div invisible="not sms_ordomatics" class="text-muted mt-2">
+                    Sent by Ordomatics under your own name: choose it on the Ordomatics page.
                 </div>
             </setting>
+        </field>
+    </record>
+
+    <record id="res_config_settings_view_form_ordomatics" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.ordomatics.sms</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="ordomatics.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <block name="ordomatics_setup" position="after">
+                <block title="SMS" name="ordomatics_sms">
+                    <setting id="ordomatics_sms" string="Sender name" invisible="not sms_ordomatics"
+                             help="What your SMS show as their sender, once Ordomatics approves it. They are paid from your SMS credits.">
+                        <field name="ordomatics_sms_status" class="text-muted"/>
+                        <div class="d-flex flex-wrap gap-2 mt-1">
+                            <field name="ordomatics_sms_sender" placeholder="ACME"/>
+                            <button name="action_ordomatics_sms_ask" type="object" noSaveDialog="true" string="Ask for this name"
+                                    class="btn-link" icon="fa-paper-plane"/>
+                        </div>
+                    </setting>
+                    <setting id="ordomatics_sms_off" string="SMS" invisible="sms_ordomatics">
+                        <div class="text-muted">SMS are not set up in this space yet: Set up Ordomatics above brings them.</div>
+                    </setting>
+                </block>
+            </block>
         </field>
     </record>
 </odoo>

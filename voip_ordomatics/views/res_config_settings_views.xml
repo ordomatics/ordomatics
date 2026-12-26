@@ -17,18 +17,26 @@
                     <setting id="ordomatics_voice" string="The number your calls show" invisible="not ordomatics_voice"
                              help="Your own number, once you prove it is yours with the code sent to it, by SMS or in a call.">
                         <field name="ordomatics_voice_numbers" class="text-muted"/>
-                        <div class="d-flex flex-wrap gap-2 mt-1">
+                        <div class="mt-1">
                             <field name="ordomatics_voice_number" placeholder="+221 77 123 45 67"/>
-                            <button name="action_ordomatics_voice_send_code" type="object" noSaveDialog="true" string="Send a code"
-                                    class="btn-link" icon="fa-paper-plane"/>
+                        </div>
+                        <!-- The two ways of getting the code, side by side under the number. -->
+                        <div class="d-flex flex-wrap gap-3">
+                            <button name="action_ordomatics_voice_send_code" type="object" noSaveDialog="true" string="Send a code by SMS"
+                                    class="btn-link px-0" icon="fa-paper-plane"/>
                             <button name="action_ordomatics_voice_call_code" type="object" noSaveDialog="true" string="Call me with the code"
-                                    class="btn-link" icon="fa-phone"/>
+                                    class="btn-link px-0" icon="fa-phone"/>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
                             <field name="ordomatics_voice_code" placeholder="123456"/>
                             <button name="action_ordomatics_voice_verify" type="object" noSaveDialog="true" string="Verify"
                                     class="btn-link" icon="fa-check"/>
                         </div>
+                    </setting>
+                    <setting id="ordomatics_voice_default" string="Default number" invisible="not ordomatics_voice"
+                             help="What calls show, unless a user has a number of their own: on the user, under Preferences.">
+                        <field name="ordomatics_voice_default_id" options="{'no_create': True, 'no_open': True}"
+                               placeholder="The newest verified number"/>
                     </setting>
                     <setting id="ordomatics_voice_off" string="Calls" invisible="ordomatics_voice">
                         <div class="text-muted">Calls are not set up in this space yet: Set up Ordomatics above brings them.</div>

@@ -106,3 +106,45 @@ class TestVoice(TransactionCase):
             self.env["ordomatics.voice"]._sync()
         account = self.env["sip.account"].with_context(active_test=False).search([("user_id", "=", self.users[0].id)])
         self.assertFalse(account.active)
+
+    def _numbers(self):
+        return {"numbers": [{"number": "+221779998877", "state": "verified", "default": False},
+                            {"number": "+221779998878", "state": "verified", "default": True},
+                            {"number": "+221779998879", "state": "pending", "default": False}]}
+
+    def test_the_default_number_is_chosen_from_the_verified_ones(self):
+        with patch(REQUEST, return_value=_answer(body=self._numbers())):
+            values = self.env["res.config.settings"].get_values()
+        Number = self.env["ordomatics.voice.number"]
+        self.assertEqual(sorted(Number.search([]).mapped("number")),
+                         ["+221779998877", "+221779998878", "+221779998879"])
+        self.assertEqual(Number.browse(values["ordomatics_voice_default_id"]).number, "+221779998878")
+
+        other = Number.search([("number", "=", "+221779998877")])
+        settings = self.env["res.config.settings"].create({"ordomatics_voice_default_id": other.id})
+        answer = self._numbers()
+        answer["numbers"][0]["default"], answer["numbers"][1]["default"] = True, False
+        with patch(REQUEST, return_value=_answer(body=answer)) as call:
+            settings.execute()
+        # Other modules' settings may ask the platform too: this is the one that matters.
+        self.assertIn({"number": "+221779998877", "default": True}, [c.kwargs.get("json") for c in call.call_args_list])
+        self.assertTrue(other.is_default)
+
+        # A number Ordomatics no longer lists goes, and leaves the users who had it.
+        self.users[0].ordomatics_caller_id = other
+        with patch(REQUEST, return_value=_answer(body={"numbers": answer["numbers"][1:]})):
+            self.env["res.config.settings"].get_values()
+        self.assertFalse(self.users[0].ordomatics_caller_id)
+
+    def test_a_users_own_number_goes_with_their_extension(self):
+        with patch(REQUEST, return_value=_answer(body=self._numbers())):
+            self.env["res.config.settings"].get_values()
+        own = self.env["ordomatics.voice.number"].search([("number", "=", "+221779998877")])
+        with patch.object(type(self.env["res.users"]), "_ordomatics_voice_resync") as resync:
+            self.users[0].ordomatics_caller_id = own
+        resync.assert_called_once()
+        with patch(REQUEST, return_value=_answer(body=self._platform())) as call:
+            self.env["ordomatics.voice"]._sync()
+        sent = {u["ref"]: u["caller_id"] for u in call.call_args.kwargs["json"]["users"]}
+        self.assertEqual(sent[self.users[0].id], "+221779998877")
+        self.assertIsNone(sent[self.users[1].id] if len(self.users) > 1 else None)
