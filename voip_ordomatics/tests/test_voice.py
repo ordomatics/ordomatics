@@ -148,3 +148,32 @@ class TestVoice(TransactionCase):
         sent = {u["ref"]: u["caller_id"] for u in call.call_args.kwargs["json"]["users"]}
         self.assertEqual(sent[self.users[0].id], "+221779998877")
         self.assertIsNone(sent[self.users[1].id] if len(self.users) > 1 else None)
+
+    def test_calls_in_are_logged_once_missed_ones_included(self):
+        if "sip.call" not in self.env:
+            self.skipTest("sip_voip is not installed")
+        awa = self.env["res.partner"].create({"name": "Awa", "mobile": "+221771234567"})
+        user = self.users[0]
+        calls = {"calls": [
+            {"id": 7, "from": "+221771234567", "to": "+12185550100", "started": "2026-12-26T09:00:00.5Z",
+             "seconds": 0, "answered_by": None, "charged": 0},
+            {"id": 8, "from": None, "to": "+12185550100", "started": "2026-12-26T09:05:00Z",
+             "seconds": 65, "answered_by": str(user.id), "charged": 30}]}
+        with patch(REQUEST, side_effect=[_answer(body=calls), _answer(body={"calls": []})]) as call:
+            self.assertTrue(self.env["ordomatics.voice"]._pull_calls())
+        self.assertEqual(call.call_args_list[0].args, ("GET", "https://platform.test/voice/calls?after=0"))
+        self.assertEqual(call.call_args_list[1].args, ("GET", "https://platform.test/voice/calls?after=8"))
+        logged = self.env["sip.call"].search([("call_ref", "in", ["7", "8"])], order="call_ref")
+        self.assertEqual([(c.state, c.partner_id, c.user_id, c.duration) for c in logged],
+                         [("missed", awa, self.env.user, 0), ("ended", self.env["res.partner"], user, 65)])
+        # Fetched again (the platform replays them): nothing new.
+        with patch(REQUEST, return_value=_answer(body=calls)):
+            self.env["ordomatics.voice"]._pull_calls(pages=1)
+        self.assertEqual(self.env["sip.call"].search_count([("call_ref", "in", ["7", "8"])]), 2)
+
+    def test_calls_in_wait_for_a_reachable_platform(self):
+        if "sip.call" not in self.env:
+            self.skipTest("sip_voip is not installed")
+        with patch(REQUEST, return_value=_answer(502)):
+            self.assertFalse(self.env["ordomatics.voice"]._pull_calls())
+        self.assertFalse(self.env["ir.config_parameter"].sudo().get_param("voip_ordomatics.calls_after"))
