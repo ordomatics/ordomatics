@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 
 import requests
 
@@ -8,6 +9,7 @@ _logger = logging.getLogger(__name__)
 
 URL_PARAM = "voip_ordomatics.url"
 TOKEN_PARAM = "voip_ordomatics.token"
+CALLS_PARAM = "voip_ordomatics.calls_after"     # the last call in the platform reported
 PROVIDER = "Ordomatics"
 
 
@@ -50,6 +52,38 @@ class OrdomaticsVoice(models.AbstractModel):
             self._write_sip_voip(answer, by_user)
         if "voip.provider" in self.env:
             self._write_odoo_voip(answer, by_user)
+        return True
+
+    @api.model
+    def _pull_calls(self, pages=5):
+        """Calls in that ended on the platform, logged by the softphone module: missed ones too,
+        and those no tab was open for."""
+        Call = self.env["sip.call"] if "sip.call" in self.env else None
+        if Call is None or not hasattr(Call, "_record_ended") or not settings(self.env):
+            return False
+        params = self.env["ir.config_parameter"].sudo()
+        Users = self.env["res.users"].sudo()
+        for _page in range(pages):
+            after = int(params.get_param(CALLS_PARAM, "0") or 0)
+            try:
+                response = platform(self.env, "GET", "/voice/calls?after=%d" % after)
+                response.raise_for_status()
+                calls = [c for c in response.json()["calls"] if int(c["id"]) > after]
+            except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+                _logger.warning("ordomatics voice: calls in not fetched: %s", error)
+                return False
+            if not calls:
+                return True
+            entries = []
+            for call in calls:
+                ref = str(call.get("answered_by") or "")
+                entries.append({
+                    "ref": call["id"], "number": call.get("from"), "seconds": int(call.get("seconds") or 0),
+                    "started": datetime.fromisoformat(call["started"].replace("Z", "")).replace(tzinfo=None),
+                    "user": Users.browse(int(ref)).exists() if ref.isdigit() else None,
+                })
+            Call.sudo()._record_ended(entries)
+            params.set_param(CALLS_PARAM, str(max(int(c["id"]) for c in calls)))
         return True
 
     @api.model

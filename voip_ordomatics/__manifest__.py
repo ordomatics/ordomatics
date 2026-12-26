@@ -1,8 +1,8 @@
 {
     "name": "Ordomatics Voice",
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.3.0",
     "category": "Technical",
-    "summary": "Calls through the Ordomatics platform: each user's phone extension, and the number calls show",
+    "summary": "Calls through the Ordomatics platform: each user's phone extension, the number calls show, calls in",
     "author": "Ordomatics",
     "license": "LGPL-3",
     # The softphone is whichever one the database has: sip_voip, or Odoo's VoIP app.
