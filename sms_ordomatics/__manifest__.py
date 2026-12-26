@@ -1,6 +1,6 @@
 {
     "name": "Ordomatics SMS",
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.2.1",
     # Was ordomatics_sms_relay in ordomatics/infra; the image setup renames it in place.
     "renamed_from": ["ordomatics_sms_relay"],
     "category": "Technical",
