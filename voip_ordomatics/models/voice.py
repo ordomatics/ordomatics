@@ -2,7 +2,7 @@ import logging
 
 import requests
 
-from odoo import api, models
+from odoo import api, fields, models
 
 _logger = logging.getLogger(__name__)
 
@@ -37,8 +37,9 @@ class OrdomaticsVoice(models.AbstractModel):
             return False
         users = self.env["res.users"].sudo().search([("share", "=", False)])
         try:
-            response = platform(self.env, "POST", "/voice/extensions",
-                                {"users": [{"ref": user.id, "name": user.name} for user in users]})
+            response = platform(self.env, "POST", "/voice/extensions", {"users": [
+                {"ref": user.id, "name": user.name, "caller_id": user.ordomatics_caller_id.number or None}
+                for user in users]})
             response.raise_for_status()
             answer = response.json()
         except (requests.RequestException, ValueError) as error:
@@ -84,8 +85,43 @@ class OrdomaticsVoice(models.AbstractModel):
             {"voip_provider_id": False, "voip_username": False, "voip_secret": False})
 
 
+class OrdomaticsVoiceNumber(models.Model):
+    """The numbers this space registered, as Ordomatics lists them: what the default and each
+    user's own number are chosen from. Ordomatics checks the choice again."""
+
+    _name = "ordomatics.voice.number"
+    _description = "Number calls can show"
+    _rec_name = "number"
+    _order = "number"
+
+    number = fields.Char(required=True, readonly=True)
+    state = fields.Selection([("pending", "Code sent"), ("verified", "Verified")], readonly=True)
+    is_default = fields.Boolean(string="Default", readonly=True)
+
+    _sql_constraints = [("number_unique", "UNIQUE(number)", "This number is already listed.")]
+
+    @api.model
+    def _mirror(self, numbers):
+        """Matches Ordomatics' list ([{number, state, default}]); writes only what changed."""
+        mine = {n.number: n for n in self.sudo().search([])}
+        for item in numbers:
+            values = {"state": item.get("state"), "is_default": bool(item.get("default"))}
+            number = mine.pop(item["number"], None)
+            if not number:
+                self.sudo().create(dict(values, number=item["number"]))
+            elif (number.state, number.is_default) != (values["state"], values["is_default"]):
+                number.write(values)
+        if mine:
+            self.sudo().browse([n.id for n in mine.values()]).unlink()
+
+
 class ResUsers(models.Model):
     _inherit = "res.users"
+
+    ordomatics_caller_id = fields.Many2one(
+        "ordomatics.voice.number", string="Calls show", ondelete="set null",
+        domain=[("state", "=", "verified")], groups="base.group_system",
+        help="One of the space's verified numbers, for this user's calls; empty: the space's default number.")
 
     def _ordomatics_voice_resync(self):
         if settings(self.env):
@@ -99,6 +135,6 @@ class ResUsers(models.Model):
 
     def write(self, vals):
         result = super().write(vals)
-        if {"active", "name", "share", "group_ids", "groups_id"} & set(vals):
+        if {"active", "name", "share", "group_ids", "groups_id", "ordomatics_caller_id"} & set(vals):
             self._ordomatics_voice_resync()
         return result
