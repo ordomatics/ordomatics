@@ -9,6 +9,8 @@ _logger = logging.getLogger(__name__)
 
 URL_PARAM = "mail_ordomatics.url"
 TOKEN_PARAM = "mail_ordomatics.token"
+# Written by Set up Ordomatics where the platform's services are not a choice: spaces and our own sites.
+REQUIRED_PARAM = "ordomatics.relays_required"
 
 
 class RelayError(Exception):
@@ -52,11 +54,14 @@ class RelaySession:
 class IrMailServer(models.Model):
     _inherit = "ir.mail_server"
 
-    def _ordomatics_relay(self):
-        """The relay, when the platform set one up and the owner added no server of their own."""
+    def _ordomatics_relay(self, own_server=False):
+        """The relay, when the platform set one up: where it is required, whatever server the
+        database has; elsewhere, only while the owner uses no server of their own."""
         params = self.env["ir.config_parameter"].sudo()
         url, token = params.get_param(URL_PARAM), params.get_param(TOKEN_PARAM)
-        if not url or not token or self.sudo().search_count([]):
+        if not url or not token:
+            return None
+        if not params.get_param(REQUIRED_PARAM) and (own_server or self.sudo().search_count([])):
             return None
         return RelaySession(url, token)
 
@@ -65,8 +70,9 @@ class IrMailServer(models.Model):
     def connect(self, host=None, port=None, user=None, password=None, encryption=None,
                 smtp_from=None, ssl_certificate=None, ssl_private_key=None, smtp_debug=False,
                 mail_server_id=None, allow_archived=False):
-        if not mail_server_id and not host:
-            relay = self._ordomatics_relay()
+        # A host given is a connection test of that server: left alone.
+        if not host:
+            relay = self._ordomatics_relay(own_server=bool(mail_server_id))
             if relay:
                 return relay
         return super().connect(

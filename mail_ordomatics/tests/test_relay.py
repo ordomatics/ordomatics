@@ -47,6 +47,16 @@ class TestRelay(TransactionCase):
         self.env["ir.mail_server"].create({"name": "Own", "smtp_host": "smtp.acme.sn"})
         self.assertIsNone(self.env["ir.mail_server"]._ordomatics_relay())
 
+    def test_where_the_relay_is_required_it_wins_over_any_server(self):
+        own = self.env["ir.mail_server"].create({"name": "Resend", "smtp_host": "smtp.resend.com"})
+        self.env["ir.config_parameter"].sudo().set_param("ordomatics.relays_required", "True")
+        servers = self.env["ir.mail_server"]
+        self.assertIsInstance(servers.connect(), RelaySession)
+        self.assertIsInstance(servers.connect(mail_server_id=own.id), RelaySession)
+
+    def test_a_server_chosen_for_a_mail_is_used_where_the_relay_is_not_required(self):
+        self.assertIsNone(self.env["ir.mail_server"]._ordomatics_relay(own_server=True))
+
     def test_without_the_platform_setup_nothing_changes(self):
         self.env["ir.config_parameter"].sudo().set_param("mail_ordomatics.token", False)
         self.assertIsNone(self.env["ir.mail_server"]._ordomatics_relay())
