@@ -13,7 +13,7 @@ SESSION = "odoo.addons.whatsapp_ordomatics.tools.gateway.requests.Session.reques
 class TestGateway(TransactionCase):
     def _set_up(self):
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("whatsapp_ordomatics.url", "https://platform.test/")
+        params.set_param("ordomatics.api_url", "https://platform.test/api/v1")
         params.set_param("whatsapp_ordomatics.token", "ordo_ai_space")
 
     def test_nothing_until_set_up(self):
@@ -25,17 +25,17 @@ class TestGateway(TransactionCase):
         with patch(SESSION) as request:
             Gateway.from_env(self.env).request("POST", "111/messages", json={"to": "1"})
         method, url = request.call_args.args
-        self.assertEqual((method, url), ("POST", "https://platform.test/whatsapp/graph/111/messages"))
+        self.assertEqual((method, url), ("POST", "https://platform.test/api/v1/whatsapp/graph/111/messages"))
         self.assertEqual(Gateway.from_env(self.env).session.headers["Authorization"], "Bearer ordo_ai_space")
 
     def test_media_come_from_the_gateway(self):
         self._set_up()
         with patch("odoo.addons.whatsapp_ordomatics.tools.gateway.requests.Session.get") as get:
             Gateway.from_env(self.env).media("5001")
-        self.assertEqual(get.call_args.args[0], "https://platform.test/whatsapp/media/5001")
+        self.assertEqual(get.call_args.args[0], "https://platform.test/api/v1/whatsapp/media/5001")
         with patch("odoo.addons.whatsapp_ordomatics.tools.gateway.requests.Session.get") as get:
             Gateway.from_env(self.env).numbers()
-        self.assertEqual(get.call_args.args[0], "https://platform.test/whatsapp/numbers")
+        self.assertEqual(get.call_args.args[0], "https://platform.test/api/v1/whatsapp/numbers")
 
     def test_only_what_the_platform_signed_with_this_databases_key(self):
         self._set_up()

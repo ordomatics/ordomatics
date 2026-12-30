@@ -3,7 +3,7 @@ import requests
 from odoo import _
 from odoo.addons.sms.tools.sms_api import SmsApiBase
 
-URL_PARAM = "sms_ordomatics.url"
+URL_PARAM = "ordomatics.api_url"     # the platform's /api/v1, shared by the *_ordomatics modules
 TOKEN_PARAM = "sms_ordomatics.token"
 
 
@@ -16,7 +16,7 @@ def relay_settings(env):
 
 def relay_call(env, method, path, payload=None, timeout=30):
     url, token = relay_settings(env)
-    return requests.request(method, "%s/%s" % (url, path), json=payload, timeout=timeout,
+    return requests.request(method, "%s/sms/%s" % (url, path), json=payload, timeout=timeout,
                             headers={"Authorization": "Bearer %s" % token})
 
 
@@ -34,7 +34,7 @@ class SmsApiOrdomatics(SmsApiBase):
     def _send_sms_batch(self, messages, delivery_reports_url=False):
         # Any failure here marks the batch as a server error; a resend reuses each SMS's uuid,
         # which the platform answers with what it already did, never a second copy.
-        response = relay_call(self.env, "POST", "relay", {"messages": messages})
+        response = relay_call(self.env, "POST", "send", {"messages": messages})
         response.raise_for_status()
         return response.json()
 
