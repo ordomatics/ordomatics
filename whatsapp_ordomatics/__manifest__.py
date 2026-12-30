@@ -1,6 +1,6 @@
 {
     "name": "Ordomatics WhatsApp",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.1.0",
     "category": "Technical",
     "summary": "WhatsApp through the Ordomatics platform's gateway: no Meta key in the database",
     "description": """

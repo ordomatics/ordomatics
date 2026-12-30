@@ -23,7 +23,7 @@ class TestSmsRelay(TransactionCase):
     def setUp(self):
         super().setUp()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("sms_ordomatics.url", "https://platform.test/sms/")
+        params.set_param("ordomatics.api_url", "https://platform.test/api/v1")
         params.set_param("sms_ordomatics.token", "ordo_ai_space")
 
     def test_odoo_sms_go_to_the_platform_once_it_is_set_up(self):
@@ -38,7 +38,7 @@ class TestSmsRelay(TransactionCase):
             sms._send(unlink_sent=False)
 
         method, url = call.call_args.args
-        self.assertEqual((method, url), ("POST", "https://platform.test/sms/relay"))
+        self.assertEqual((method, url), ("POST", "https://platform.test/api/v1/sms/send"))
         self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer ordo_ai_space")
         self.assertEqual(call.call_args.kwargs["json"]["messages"][0]["numbers"][0]["uuid"], sms.uuid)
         self.assertEqual(sms.state, "pending")
@@ -50,7 +50,7 @@ class TestSmsRelay(TransactionCase):
                 patch("odoo.addons.sms.tools.sms_api.SmsApi._send_sms_batch") as iap:
             sms.send(unlink_sent=False)
         iap.assert_not_called()
-        self.assertEqual(call.call_args.args, ("POST", "https://platform.test/sms/relay"))
+        self.assertEqual(call.call_args.args, ("POST", "https://platform.test/api/v1/sms/send"))
         self.assertEqual(sms.state, "pending")
 
     def test_without_the_platform_odoo_keeps_its_own_route(self):
@@ -84,7 +84,7 @@ class TestSmsRelay(TransactionCase):
         self.assertIn("waiting for approval", settings.ordomatics_sms_status)
 
         settings.ordomatics_sms_sender = "Orange"
-        with patch(REQUEST, return_value=_answer(400, {"error": "Orange is reserved."})), \
+        with patch(REQUEST, return_value=_answer(400, {"detail": "Orange is reserved."})), \
                 self.assertRaisesRegex(UserError, "reserved"):
             settings.action_ordomatics_sms_ask()
         settings.ordomatics_sms_sender = "ACME SHOP"

@@ -31,7 +31,7 @@ class ResConfigSettings(models.TransientModel):
         values["ordomatics_voice"] = bool(settings(self.env))
         if values["ordomatics_voice"] and self.env.user.has_group("base.group_system"):
             try:
-                response = platform(self.env, "GET", "/voice/callerid", timeout=5)
+                response = platform(self.env, "GET", "/callerid", timeout=5)
                 response.raise_for_status()
                 numbers = response.json().get("numbers", [])
                 Number = self.env["ordomatics.voice.number"]
@@ -59,12 +59,12 @@ class ResConfigSettings(models.TransientModel):
     def _ordomatics_voice_post(self, body):
         self._ordomatics_voice_admin()
         try:
-            response = platform(self.env, "POST", "/voice/callerid", body, timeout=15)
+            response = platform(self.env, "POST", "/callerid", body, timeout=15)
         except requests.RequestException:
             raise UserError(_("Ordomatics could not be reached; try again later."))
         if not response.ok:
             try:
-                reason = response.json().get("error")
+                reason = response.json().get("detail")
             except ValueError:
                 reason = None
             raise UserError(reason or _("Ordomatics answered %s; try again later.", response.status_code))

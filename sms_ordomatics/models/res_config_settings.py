@@ -51,7 +51,7 @@ class ResConfigSettings(models.TransientModel):
         except requests.RequestException:
             raise UserError(_("Ordomatics could not be reached; try again later."))
         if response.status_code == 400:
-            raise UserError(response.json().get("error") or _("This sender name was refused."))
+            raise UserError(response.json().get("detail") or _("This sender name was refused."))
         if not response.ok:
             raise UserError(_("Ordomatics answered %s; try again later.", response.status_code))
         return {"type": "ir.actions.client", "tag": "reload"}

@@ -7,7 +7,7 @@ from odoo import api, models
 
 _logger = logging.getLogger(__name__)
 
-URL_PARAM = "mail_ordomatics.url"
+URL_PARAM = "ordomatics.api_url"     # the platform's /api/v1, shared by the *_ordomatics modules
 TOKEN_PARAM = "mail_ordomatics.token"
 # Written by Set up Ordomatics where the platform's services are not a choice: spaces and our own sites.
 REQUIRED_PARAM = "ordomatics.relays_required"
@@ -33,7 +33,7 @@ class RelaySession:
 
     def send_message(self, message, smtp_from, smtp_to_list):
         try:
-            response = requests.post(self.url, timeout=30, json={
+            response = requests.post(self.url + "/email/send", timeout=30, json={
                 "message": base64.b64encode(message.as_bytes()).decode(),
                 "to": list(smtp_to_list),
             }, headers={"Authorization": "Bearer %s" % self.token})
@@ -41,7 +41,7 @@ class RelaySession:
             raise RelayError("The Ordomatics mail relay could not be reached: %s" % error) from error
         if not response.ok:
             try:
-                reason = response.json().get("error")
+                reason = response.json().get("detail")
             except ValueError:
                 reason = None
             raise RelayError(reason or "The Ordomatics mail relay answered %s." % response.status_code)
@@ -63,7 +63,7 @@ class IrMailServer(models.Model):
             return None
         if not params.get_param(REQUIRED_PARAM) and (own_server or self.sudo().search_count([])):
             return None
-        return RelaySession(url, token)
+        return RelaySession(url.rstrip("/"), token)
 
     # It hands back a session holding the space's token: never over RPC.
     @api.private

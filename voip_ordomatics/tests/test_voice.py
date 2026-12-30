@@ -21,7 +21,7 @@ class TestVoice(TransactionCase):
     def setUp(self):
         super().setUp()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("voip_ordomatics.url", "https://platform.test")
+        params.set_param("ordomatics.api_url", "https://platform.test/api/v1")
         params.set_param("voip_ordomatics.token", "ordo_ai_space")
         self.users = self.env["res.users"].search([("share", "=", False)])
 
@@ -34,10 +34,10 @@ class TestVoice(TransactionCase):
         with patch(REQUEST, return_value=_answer(body=self._platform())) as call:
             self.assertTrue(self.env["ordomatics.voice"]._sync())
         method, url = call.call_args.args
-        self.assertEqual((method, url), ("POST", "https://platform.test/voice/extensions"))
+        self.assertEqual((method, url), ("POST", "https://platform.test/api/v1/telephony/extensions"))
         self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer ordo_ai_space")
         sent = {u["ref"] for u in call.call_args.kwargs["json"]["users"]}
-        self.assertEqual(sent, set(self.users.ids))
+        self.assertEqual(sent, {str(i) for i in self.users.ids})
         portal = self.env["res.users"].search([("share", "=", True)], limit=1)
         self.assertNotIn(portal.id, sent)
 
@@ -78,7 +78,7 @@ class TestVoice(TransactionCase):
         with patch(REQUEST, return_value=_answer(body={"numbers": []})) as call:
             settings.action_ordomatics_voice_call_code()
         self.assertEqual(call.call_args.kwargs["json"], {"number": "+221779998877", "method": "call"})
-        with patch(REQUEST, return_value=_answer(429, {"error": "Too many codes today; try again tomorrow."})), \
+        with patch(REQUEST, return_value=_answer(429, {"detail": "Too many codes today; try again tomorrow."})), \
                 self.assertRaisesRegex(UserError, "Too many codes"):
             settings.action_ordomatics_voice_send_code()
 
@@ -146,8 +146,8 @@ class TestVoice(TransactionCase):
         with patch(REQUEST, return_value=_answer(body=self._platform())) as call:
             self.env["ordomatics.voice"]._sync()
         sent = {u["ref"]: u["caller_id"] for u in call.call_args.kwargs["json"]["users"]}
-        self.assertEqual(sent[self.users[0].id], "+221779998877")
-        self.assertIsNone(sent[self.users[1].id] if len(self.users) > 1 else None)
+        self.assertEqual(sent[str(self.users[0].id)], "+221779998877")
+        self.assertIsNone(sent[str(self.users[1].id)] if len(self.users) > 1 else None)
 
     def test_calls_in_are_logged_once_missed_ones_included(self):
         if "sip.call" not in self.env:
@@ -161,8 +161,8 @@ class TestVoice(TransactionCase):
              "seconds": 65, "answered_by": str(user.id), "charged": 30}]}
         with patch(REQUEST, side_effect=[_answer(body=calls), _answer(body={"calls": []})]) as call:
             self.assertTrue(self.env["ordomatics.voice"]._pull_calls())
-        self.assertEqual(call.call_args_list[0].args, ("GET", "https://platform.test/voice/calls?after=0"))
-        self.assertEqual(call.call_args_list[1].args, ("GET", "https://platform.test/voice/calls?after=8"))
+        self.assertEqual(call.call_args_list[0].args, ("GET", "https://platform.test/api/v1/telephony/calls?after=0"))
+        self.assertEqual(call.call_args_list[1].args, ("GET", "https://platform.test/api/v1/telephony/calls?after=8"))
         logged = self.env["sip.call"].search([("call_ref", "in", ["7", "8"])], order="call_ref")
         self.assertEqual([(c.state, c.partner_id, c.user_id, c.duration) for c in logged],
                          [("missed", awa, self.env.user, 0), ("ended", self.env["res.partner"], user, 65)])

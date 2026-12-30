@@ -18,7 +18,7 @@ class TestRelay(TransactionCase):
         super().setUp()
         self.env["ir.mail_server"].search([]).unlink()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("mail_ordomatics.url", "https://platform.test/mail/relay")
+        params.set_param("ordomatics.api_url", "https://platform.test/api/v1")
         params.set_param("mail_ordomatics.token", "ordo_ai_space")
 
     def _message(self):
@@ -37,7 +37,7 @@ class TestRelay(TransactionCase):
             session.send_message(self._message(), "admin@acme.sn", ["client@example.com", "bcc@example.com"])
 
         kwargs = post.call_args.kwargs
-        self.assertEqual(post.call_args.args[0], "https://platform.test/mail/relay")
+        self.assertEqual(post.call_args.args[0], "https://platform.test/api/v1/email/send")
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer ordo_ai_space")
         self.assertEqual(kwargs["json"]["to"], ["client@example.com", "bcc@example.com"])
         sent = email.message_from_bytes(base64.b64decode(kwargs["json"]["message"]))
@@ -63,7 +63,7 @@ class TestRelay(TransactionCase):
 
     def test_a_refusal_fails_the_mail_with_the_platform_reason(self):
         refused = MagicMock(ok=False, status_code=402)
-        refused.json.return_value = {"error": "This space has no email credits left"}
+        refused.json.return_value = {"detail": "This space has no email credits left"}
         session = self.env["ir.mail_server"]._ordomatics_relay()
         with patch(POST, return_value=refused), self.assertRaisesRegex(RelayError, "no email credits"):
             session.send_message(self._message(), "admin@acme.sn", ["client@example.com"])

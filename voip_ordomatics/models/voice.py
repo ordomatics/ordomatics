@@ -7,7 +7,7 @@ from odoo import api, fields, models
 
 _logger = logging.getLogger(__name__)
 
-URL_PARAM = "voip_ordomatics.url"
+URL_PARAM = "ordomatics.api_url"     # the platform's /api/v1, shared by the *_ordomatics modules
 TOKEN_PARAM = "voip_ordomatics.token"
 CALLS_PARAM = "voip_ordomatics.calls_after"     # the last call in the platform reported
 PROVIDER = "Ordomatics"
@@ -22,7 +22,7 @@ def settings(env):
 
 def platform(env, method, path, payload=None, timeout=15):
     url, token = settings(env)
-    return requests.request(method, "%s%s" % (url, path), json=payload, timeout=timeout,
+    return requests.request(method, "%s/telephony%s" % (url, path), json=payload, timeout=timeout,
                             headers={"Authorization": "Bearer %s" % token})
 
 
@@ -39,8 +39,8 @@ class OrdomaticsVoice(models.AbstractModel):
             return False
         users = self.env["res.users"].sudo().search([("share", "=", False)])
         try:
-            response = platform(self.env, "POST", "/voice/extensions", {"users": [
-                {"ref": user.id, "name": user.name, "caller_id": user.ordomatics_caller_id.number or None}
+            response = platform(self.env, "POST", "/extensions", {"users": [
+                {"ref": str(user.id), "name": user.name, "caller_id": user.ordomatics_caller_id.number or None}
                 for user in users]})
             response.raise_for_status()
             answer = response.json()
@@ -66,7 +66,7 @@ class OrdomaticsVoice(models.AbstractModel):
         for _page in range(pages):
             after = int(params.get_param(CALLS_PARAM, "0") or 0)
             try:
-                response = platform(self.env, "GET", "/voice/calls?after=%d" % after)
+                response = platform(self.env, "GET", "/calls?after=%d" % after)
                 response.raise_for_status()
                 calls = [c for c in response.json()["calls"] if int(c["id"]) > after]
             except (requests.RequestException, ValueError, KeyError, TypeError) as error:

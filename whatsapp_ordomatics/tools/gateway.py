@@ -3,7 +3,7 @@ import hmac
 
 import requests
 
-URL_PARAM = "whatsapp_ordomatics.url"
+URL_PARAM = "ordomatics.api_url"     # the platform's /api/v1, shared by the *_ordomatics modules
 TOKEN_PARAM = "whatsapp_ordomatics.token"
 SIGNATURE_HEADER = "X-Ordomatics-Signature"
 

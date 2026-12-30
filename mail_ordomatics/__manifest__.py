@@ -1,6 +1,6 @@
 {
     "name": "Ordomatics Mail",
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.3.0",
     # Was ordomatics_mail_relay in ordomatics/infra; the image setup renames it in place.
     "renamed_from": ["ordomatics_mail_relay"],
     "category": "Technical",
