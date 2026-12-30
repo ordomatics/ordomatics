@@ -1,6 +1,6 @@
 {
     "name": "Ordomatics Voice",
-    "version": "18.0.1.4.0",
+    "version": "18.0.1.5.0",
     "category": "Technical",
     "summary": "Calls through the Ordomatics platform: each user's phone extension, the number calls show, calls in",
     "author": "Ordomatics",

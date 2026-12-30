@@ -62,6 +62,22 @@ class TestVoice(TransactionCase):
         account = self.env["sip.account"].search([("provider_id", "=", provider.id), ("user_id", "=", self.users[0].id)])
         self.assertEqual(account.extension, "sp9_101")
 
+    def test_a_provider_of_its_own_first_is_left_alone_unless_ours_are_required(self):
+        if "sip.provider" not in self.env:
+            self.skipTest("sip_voip is not installed")
+        Provider = self.env["sip.provider"].sudo()
+        Provider.search([]).unlink()
+        own = Provider.create({"name": "Own PBX", "ws_server": "wss://pbx.example/ws"})
+        with patch(REQUEST, return_value=_answer(body=self._platform())):
+            self.assertTrue(self.env["ordomatics.voice"]._sync())
+        self.assertFalse(Provider.search([("name", "=", "Ordomatics")]))
+        self.assertEqual(own.ws_server, "wss://pbx.example/ws")
+        self.env["ir.config_parameter"].sudo().set_param("ordomatics.relays_required", True)
+        with patch(REQUEST, return_value=_answer(body=self._platform())):
+            self.env["ordomatics.voice"]._sync()
+        ours = Provider.search([("name", "=", "Ordomatics")])
+        self.assertTrue(self.env["sip.account"].search([("provider_id", "=", ours.id), ("user_id", "=", self.users[0].id)]))
+
     def test_a_space_registers_its_number_from_settings(self):
         with patch(REQUEST, return_value=_answer(body={"numbers": [{"number": "+221779998877", "state": "pending"}]})):
             opened = self.env["res.config.settings"].onchange({}, [], {

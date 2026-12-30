@@ -10,6 +10,7 @@ _logger = logging.getLogger(__name__)
 URL_PARAM = "ordomatics.api_url"     # the platform's /api/v1, shared by the *_ordomatics modules
 TOKEN_PARAM = "voip_ordomatics.token"
 CALLS_PARAM = "voip_ordomatics.calls_after"     # the last call in the platform reported
+REQUIRED_PARAM = "ordomatics.relays_required"   # set by Set up Ordomatics where our services are required
 PROVIDER = "Ordomatics"
 
 
@@ -86,9 +87,17 @@ class OrdomaticsVoice(models.AbstractModel):
             params.set_param(CALLS_PARAM, str(max(int(c["id"]) for c in calls)))
         return True
 
+    def _required(self):
+        return bool(self.env["ir.config_parameter"].sudo().get_param(REQUIRED_PARAM))
+
     @api.model
     def _write_sip_voip(self, answer, by_user):
         Provider = self.env["sip.provider"].sudo()
+        # Its softphone uses the company's first provider: one of its own there is the owner's choice.
+        default = Provider._get_default_provider()
+        if default and default.name != PROVIDER and not self._required():
+            _logger.info("ordomatics voice: %s is this company's provider; ours left as it is", default.name)
+            return
         provider = Provider.search([("name", "=", PROVIDER), ("company_id", "=", self.env.company.id)], limit=1) \
             or Provider.create({"name": PROVIDER, "company_id": self.env.company.id, "ws_server": answer["ws_server"]})
         provider.write({"ws_server": answer["ws_server"], "sip_domain": answer["sip_domain"], "mode": "prod"})
@@ -109,9 +118,14 @@ class OrdomaticsVoice(models.AbstractModel):
         provider = Provider.search([("name", "=", PROVIDER)], limit=1) or Provider.create({"name": PROVIDER})
         provider.write({"ws_server": answer["ws_server"], "pbx_ip": answer["sip_domain"], "mode": "prod"})
         Settings = self.env["res.users.settings"].sudo()
+        required = self._required()
         for user in self.env["res.users"].sudo().browse(list(by_user)):
             extension = by_user[user.id]
-            Settings._find_or_create_for_user(user).write({
+            settings = Settings._find_or_create_for_user(user)
+            # A user on another provider chose it, unless ours are required here.
+            if settings.voip_provider_id and settings.voip_provider_id != provider and not required:
+                continue
+            settings.write({
                 "voip_provider_id": provider.id, "voip_username": extension["username"],
                 "voip_secret": extension["secret"]})
         # A user gone from the list loses the login, as sip_voip's accounts are archived.
