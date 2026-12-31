@@ -1,4 +1,7 @@
 from unittest.mock import patch
+from types import SimpleNamespace
+import importlib.util
+from pathlib import Path
 
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
@@ -29,6 +32,63 @@ class TestOrdomaticsProvider(TransactionCase):
             answer = model.chat(self.env["mail.message"])
         self.assertEqual(answer, {"content": "ok"})
         self.assertEqual(sent["model"], "claude-sonnet-5-5")
+
+    def test_audio_transcription_uses_gateway_multipart_api(self):
+        provider = self._provider()
+        response = SimpleNamespace(status_code=200, json=lambda: {"text": "hello", "language": "en", "duration": 2.5},
+                                   raise_for_status=lambda: None)
+        with patch("odoo.addons.llm_ordomatics.models.ordomatics_provider.requests.post", return_value=response) as post:
+            result = provider.transcribe_audio(b"audio", "clip.wav", "audio/wav", model_name="gpt-4o-transcribe",
+                                               language="en", prompt="names")
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], "https://odoo.ordomatics.com/ai/openai/v1/audio/transcriptions")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer ordo_ai_x")
+        self.assertEqual(kwargs["data"], {"model": "gpt-4o-transcribe", "response_format": "json",
+                                           "language": "en", "prompt": "names"})
+        self.assertEqual(result, {"text": "hello", "language": "en", "duration": 2.5, "model": "gpt-4o-transcribe"})
+
+    def test_audio_transcription_custom_base_and_optional_fields(self):
+        provider = self._provider(api_base="https://custom.test/ai/anthropic")
+        response = SimpleNamespace(status_code=200, json=lambda: {"text": "ok"}, raise_for_status=lambda: None)
+        with patch("odoo.addons.llm_ordomatics.models.ordomatics_provider.requests.post", return_value=response) as post:
+            provider.transcribe_audio(b"audio", "clip", "audio/wav")
+        self.assertEqual(post.call_args.args[0], "https://custom.test/ai/openai/v1/audio/transcriptions")
+        self.assertEqual(post.call_args.kwargs["data"], {"model": "gpt-4o-mini-transcribe", "response_format": "json"})
+
+    def test_402_transcription_error_includes_gateway_message(self):
+        response = SimpleNamespace(status_code=402, text="top up at /billing",
+                                   json=lambda: {"error": {"message": "top up at /billing"}},
+                                   raise_for_status=lambda: (_ for _ in ()).throw(__import__("requests").HTTPError()))
+        with patch("odoo.addons.llm_ordomatics.models.ordomatics_provider.requests.post", return_value=response):
+            with self.assertRaisesRegex(UserError, "top up at /billing"):
+                self._provider().transcribe_audio(b"audio", "clip", "audio/wav")
+
+    def test_creating_provider_ensures_transcription_models_idempotently(self):
+        provider = self._provider()
+        with patch.object(type(provider), "anthropic_models", lambda self, model_id=None: iter(())):
+            listed = list(provider.ordomatics_models())
+        names = {item["name"] for item in listed}
+        expected = {"gpt-4o-transcribe", "gpt-4o-mini-transcribe", "oolel-speech-v1-transcription"}
+        self.assertTrue(expected <= names)
+        records = self.env["llm.model"].search([("provider_id", "=", provider.id), ("name", "in", list(expected))])
+        self.assertEqual(len(records), 3)
+        provider._ordomatics_ensure_transcription_models()
+        provider._ordomatics_ensure_transcription_models()
+        self.assertEqual(len(self.env["llm.model"].search(
+            [("provider_id", "=", provider.id), ("name", "in", list(expected))])), 3)
+        self.assertEqual(set(records.mapped("model_use")), {"transcription"})
+
+    def test_post_migration_adds_missing_transcription_models(self):
+        provider = self._provider()
+        self.env["llm.model"].search([("provider_id", "=", provider.id)]).unlink()
+        migration = Path(__file__).parents[1] / "migrations" / "18.0.2.0.0" / "post-migrate.py"
+        spec = importlib.util.spec_from_file_location("ordomatics_post_migrate", migration)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.migrate(self.env.cr, "18.0.1.1.0")
+        records = self.env["llm.model"].search([("provider_id", "=", provider.id)])
+        self.assertEqual(set(records.mapped("name")), {"gpt-4o-transcribe", "gpt-4o-mini-transcribe",
+                                                        "oolel-speech-v1-transcription"})
 
 
 @tagged("post_install", "-at_install")

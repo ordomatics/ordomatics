@@ -1,4 +1,6 @@
 from anthropic import Anthropic
+import io
+import requests
 
 from odoo import _, api, models
 from odoo.exceptions import UserError
@@ -8,6 +10,32 @@ TOKEN_PREFIX = "ordo_ai_"
 # Providers a company may give its own key: embeddings only, nothing that answers.
 OWN_KEY_SERVICES = ("nomic",)
 LOCKED_FIELDS = {"api_key", "api_base", "service"}
+TRANSCRIPTION_MODELS = ("gpt-4o-transcribe", "gpt-4o-mini-transcribe", "oolel-speech-v1-transcription")
+ORDOMATICS_TRANSCRIPTION_INPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "attachment_ids": {"type": "array", "items": {"type": "integer"},
+                           "description": "Attachment IDs of audio files to transcribe"},
+        "prompt": {"type": "string", "description": "Optional prompt to guide transcription"},
+        "language": {"type": "string", "description": "Optional ISO-639-1 language hint"},
+    },
+    "required": ["attachment_ids"],
+    "additionalProperties": False,
+}
+ORDOMATICS_TRANSCRIPTION_OUTPUT_SCHEMA = {
+    "type": "array",
+    "items": {"type": "object", "properties": {
+        "attachment_id": {"type": "integer"}, "attachment_name": {"type": "string"},
+        "mimetype": {"type": "string"}, "provider": {"type": "string"},
+        "model": {"type": "string"}, "language": {"type": ["string", "null"]},
+        "duration": {"type": ["number", "null"]}, "transcript": {"type": "string"},
+        "error": {"type": "string"},
+    }, "additionalProperties": True},
+}
+
+
+def _transcription_url(api_base=None):
+    return (api_base or GATEWAY).rstrip("/").removesuffix("/anthropic") + "/openai/v1/audio/transcriptions"
 
 
 class LLMProvider(models.Model):
@@ -23,7 +51,9 @@ class LLMProvider(models.Model):
                         vals.get("service") not in OWN_KEY_SERVICES and LOCKED_FIELDS & {
                             key for key in ("api_key", "api_base") if vals.get(key)}):
                     raise UserError(_("The AI that answers here is Ordomatics AI, set up by Ordomatics."))
-        return super().create(vals_list)
+        providers = super().create(vals_list)
+        providers.filtered(lambda provider: provider.service == "ordomatics")._ordomatics_ensure_transcription_models()
+        return providers
 
     def write(self, vals):
         if not self.env.su:
@@ -57,6 +87,13 @@ class LLMProvider(models.Model):
         provider.write({"api_key": token, "api_base": api_base, "active": True})
         return True
 
+    def _ordomatics_ensure_transcription_models(self):
+        Model = self.env["llm.model"].sudo()
+        for provider in self.sudo().filtered(lambda record: record.service == "ordomatics"):
+            for name in TRANSCRIPTION_MODELS:
+                if not Model.search_count([("provider_id", "=", provider.id), ("name", "=", name)]):
+                    Model.create({"name": name, "provider_id": provider.id, "model_use": "transcription"})
+
     @api.model
     def _get_available_services(self):
         return super()._get_available_services() + [("ordomatics", "Ordomatics AI")]
@@ -82,7 +119,59 @@ class LLMProvider(models.Model):
         return self.anthropic_format_messages(messages, system_prompt=system_prompt, model=model)
 
     def ordomatics_models(self, model_id=None):
-        return self.anthropic_models(model_id=model_id)
+        if not model_id or model_id not in TRANSCRIPTION_MODELS:
+            yield from self.anthropic_models(model_id=model_id)
+        if not model_id or model_id in TRANSCRIPTION_MODELS:
+            for name in TRANSCRIPTION_MODELS:
+                if not model_id or name == model_id:
+                    yield {"name": name, "details": {"id": name, "display_name": name,
+                            "capabilities": ["transcription"]}}
+
+    def ordomatics_get_default_transcription_model(self):
+        return "gpt-4o-mini-transcribe"
+
+    def ordomatics_should_generate_transcription_schema(self, model_record):
+        details = model_record.details or {}
+        return model_record.model_use == "transcription" and not details.get("input_schema")
+
+    def ordomatics_generate_transcription_schema(self, model_record):
+        details = dict(model_record.details or {})
+        details["input_schema"] = ORDOMATICS_TRANSCRIPTION_INPUT_SCHEMA
+        details["output_schema"] = ORDOMATICS_TRANSCRIPTION_OUTPUT_SCHEMA
+        model_record.write({"details": details})
+
+    def ordomatics_transcribe_audio(self, data, filename, mimetype, model=None, model_name=None,
+                                    prompt=None, language=None, **kwargs):
+        self.ensure_one()
+        if not self.api_key:
+            raise UserError(_("Ordomatics AI needs the token Ordomatics set up for this space."))
+        selected_model = model.name if model else model_name or self.ordomatics_get_default_transcription_model()
+        fields = {"model": selected_model, "response_format": "json"}
+        if prompt:
+            fields["prompt"] = prompt
+        if language:
+            fields["language"] = language
+        audio = io.BytesIO(data)
+        audio.name = filename or "audio.bin"
+        response = requests.post(_transcription_url(self.api_base),
+                                 headers={"Authorization": f"Bearer {self.api_key}"},
+                                 data=fields,
+                                 files={"file": (audio.name, audio, mimetype or "application/octet-stream")},
+                                 timeout=(10, 120))
+        try:
+            response.raise_for_status()
+        except requests.HTTPError:
+            try:
+                message = response.json().get("error", {}).get("message") or response.json().get("message") or response.text
+            except (ValueError, AttributeError):
+                message = response.text
+            if response.status_code == 402:
+                raise UserError(_("AI credits are used up. %(message)s", message=message))
+            raise UserError(_("Transcription failed (HTTP %(status)s): %(message)s",
+                              status=response.status_code, message=message))
+        result = response.json()
+        return {"text": result.get("text", "") or "", "language": result.get("language") or None,
+                "duration": result.get("duration") or None, "model": selected_model}
 
 
 class MailMessage(models.Model):
